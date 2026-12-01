@@ -5,7 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { writeAudit } from '@/lib/audit';
 import { requireAdmin } from '@/lib/auth/guard';
 import { isLockConflictError, query, withTransaction } from '@/lib/db';
-import { getAllCampaigns, getCampaignItems } from '@/lib/microcms';
+import { getAllCampaigns, getCampaignItems, winnerQuota, winnerUnit } from '@/lib/microcms';
 import { UUID_RE } from '@/lib/uuid';
 
 /**
@@ -65,6 +65,8 @@ export type DrawItemPlan = {
   index: number;
   name: string;
   winners: number;
+  /** 当選者数の単位 (組が設定されていれば「組」) */
+  unit: '組' | '名';
   alreadyWon: number;
   /** 今回の抽選の対象になった応募の数 (応募中で、条件で除かれなかったもの) */
   candidates: number;
@@ -112,7 +114,7 @@ export async function previewAutoDrawAction(campaign: string, conditions: DrawCo
 
   const { items, error } = await getCampaignItems(campaign);
   if (!items) return { ok: false, error: `当選者数がわからないため抽選できません（${error ?? ''}）` };
-  if (items.some((i) => i.winners === null)) {
+  if (items.some((i) => winnerQuota(i) === null)) {
     return { ok: false, error: '当選者数が設定されていない景品があるため、抽選できません' };
   }
 
@@ -169,12 +171,12 @@ export async function previewAutoDrawAction(campaign: string, conditions: DrawCo
   // 応募数が当選者数に満たない景品があれば使えない
   const short = items
     .map((item, index) => ({ item, index, count: apps.filter((a) => Number(a.item_index) === index).length }))
-    .filter((x) => x.count < (x.item.winners ?? 0));
+    .filter((x) => x.count < (winnerQuota(x.item) ?? 0));
   if (short.length > 0) {
     return {
       ok: false,
       error: `応募数が当選者数に満たない景品があるため、抽選は使えません（${short
-        .map((x) => `${x.index + 1}. ${x.item.name}：応募 ${x.count} 件 / 当選者数 ${x.item.winners} 名`)
+        .map((x) => `${x.index + 1}. ${x.item.name}：応募 ${x.count} 件 / 当選者数 ${winnerQuota(x.item)} ${winnerUnit(x.item)}`)
         .join('、')}）`,
     };
   }
@@ -190,7 +192,8 @@ export async function previewAutoDrawAction(campaign: string, conditions: DrawCo
       if (cond.sameGroup && item.group !== null && a.user_id && wonGroupsByUser.get(a.user_id)?.has(item.group)) return false;
       return true;
     });
-    const slots = Math.max(0, (item.winners ?? 0) - alreadyWon);
+    // 組 (groupCount) が設定されている景品は、当たるのは組の数だけ (1 組 4 名なら当選者は 1 人)
+    const slots = Math.max(0, (winnerQuota(item) ?? 0) - alreadyWon);
     const weighted = eligible.map((a) => {
       let weight = 1;
       if (cond.frequent) weight *= 1 + (a.user_id ? (pastByUser.get(a.user_id)?.applied ?? 0) : 0);
@@ -200,12 +203,13 @@ export async function previewAutoDrawAction(campaign: string, conditions: DrawCo
     });
     const picked = weightedSample(weighted, slots);
     if (picked.length < slots) {
-      shortage.push(`${index + 1}. ${item.name}：当選者数の残り ${slots} 名に対して、対象者が ${picked.length} 名`);
+      shortage.push(`${index + 1}. ${item.name}：当選者数の残り ${slots} ${winnerUnit(item)}に対して、対象者が ${picked.length} 件`);
     }
     plans.push({
       index,
       name: item.name,
-      winners: item.winners ?? 0,
+      winners: winnerQuota(item) ?? 0,
+      unit: winnerUnit(item),
       alreadyWon,
       candidates: eligible.length,
       excluded: open.length - eligible.length,
@@ -257,7 +261,8 @@ export async function applyAutoDrawAction(
     result = await withTransaction(async (tx) => {
       // 1. すべての景品をロックして確かめる (この間は何も書き換えない)
       for (const p of ordered) {
-        const winners = items[p.index]?.winners;
+        const item = items[p.index];
+        const winners = item ? winnerQuota(item) : null;
         if (winners === null || winners === undefined) return { ok: false as const, error: '当選者数がわからない景品があります' };
         const { rows } = await tx.query<{ id: string; status: string }>(
           `SELECT id, status FROM present_applications

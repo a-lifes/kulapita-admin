@@ -11,11 +11,42 @@ type RawCampaign = {
   id: string;
   slug?: string;
   month?: string;
-  items?: { name?: string; winners?: number | null; image?: { url?: string } | null; group?: number | null }[];
+  items?: {
+    name?: string;
+    winners?: number | null;
+    groupCount?: number | null;
+    image?: { url?: string } | null;
+    group?: number | null;
+  }[];
 };
 
-/** group … プレゼントの枠 (microCMS の items[].group。まとめ枠の番号)。枠に入っていない景品は null */
-export type CampaignItems = { name: string; winners: number | null; imageUrl: string | null; group: number | null }[];
+/**
+ * group      … プレゼントの枠 (microCMS の items[].group。まとめ枠の番号)。枠に入っていない景品は null
+ * groupCount … 組数 (microCMS の items[].groupCount)。「1 組 4 名様」のように組で当てる景品に入れる。無ければ null
+ */
+export type CampaignItem = {
+  name: string;
+  winners: number | null;
+  groupCount: number | null;
+  imageUrl: string | null;
+  group: number | null;
+};
+export type CampaignItems = CampaignItem[];
+
+/**
+ * 当選の定員と単位。
+ * 組 (groupCount) が設定されている景品は、当選するのは「組」の数だけ (1 組 4 名なら当選者は 1 人)。
+ * 設定が無ければ当選人数 (winners) がそのまま定員になる。
+ */
+export function winnerQuota(item: { winners: number | null; groupCount: number | null }): number | null {
+  if (item.groupCount !== null && item.groupCount > 0) return item.groupCount;
+  return item.winners;
+}
+
+/** 画面に出す単位 (「3 組」「3 名」) */
+export function winnerUnit(item: { groupCount: number | null }): '組' | '名' {
+  return item.groupCount !== null && item.groupCount > 0 ? '組' : '名';
+}
 /**
  * キャンペーン 1 件分。応募 (present_applications.campaign_key) は microCMS のコンテンツ ID で記録しているので、
  * この Map も ID で引く。画面には label (slug または開催月 yyyy-mm) を出す。
@@ -82,6 +113,7 @@ async function campaigns(): Promise<Map<string, CampaignInfo>> {
         items: (c.items ?? []).map((i) => ({
           name: (i.name ?? '').replace(/\s+/g, ' ').trim(),
           winners: typeof i.winners === 'number' && i.winners >= 0 ? i.winners : null,
+          groupCount: typeof i.groupCount === 'number' && i.groupCount > 0 ? i.groupCount : null,
           imageUrl: typeof i.image?.url === 'string' && i.image.url.startsWith('https://') ? i.image.url : null,
           group: typeof i.group === 'number' && Number.isFinite(i.group) ? i.group : null,
         })),

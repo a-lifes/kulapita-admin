@@ -7,7 +7,7 @@ import { hasRole } from '@/lib/adminUsers';
 import { requireAdmin } from '@/lib/auth/guard';
 import { query } from '@/lib/db';
 import { MEMBER_COLUMNS, memberFromRow } from '@/lib/members';
-import { getAllCampaigns } from '@/lib/microcms';
+import { getAllCampaigns, winnerQuota, winnerUnit } from '@/lib/microcms';
 import { normalizePresentFilter, presentWhere } from '@/lib/queries/lists';
 import { PresentFilters } from './PresentFilters';
 import { StatusSelect } from '@/components/StatusSelect';
@@ -153,7 +153,7 @@ export default async function PresentsPage({
   const autoDrawDisabledReason = ((): { message: string; items?: string[] } | undefined => {
     if (!campaign) return undefined;
     if (!cms.items) return { message: `景品の当選者数を microCMS から取得できないため、抽選は使えません。${cms.error ?? ''}` };
-    const noWinners = cms.items.map((i, index) => ({ ...i, index })).filter((i) => i.winners === null);
+    const noWinners = cms.items.map((i, index) => ({ ...i, index })).filter((i) => winnerQuota(i) === null);
     if (noWinners.length > 0) {
       return {
         message: '当選者数が設定されていない景品があるため、抽選は使えません。microCMS で当選者数を設定してください。',
@@ -161,12 +161,18 @@ export default async function PresentsPage({
       };
     }
     const short = cms.items
-      .map((i, index) => ({ name: i.name, index, winners: i.winners ?? 0, total: shownSummary.find((s) => s.item_index === index)?.total ?? 0 }))
-      .filter((x) => x.total < x.winners);
+      .map((i, index) => ({
+        name: i.name,
+        index,
+        quota: winnerQuota(i) ?? 0,
+        unit: winnerUnit(i),
+        total: shownSummary.find((s) => s.item_index === index)?.total ?? 0,
+      }))
+      .filter((x) => x.total < x.quota);
     return short.length > 0
       ? {
           message: '応募数が当選者数に満たない景品があるため、抽選は使えません（応募者全員が当選になり、抽選の必要がないため）。当選は 1 件ずつ、またはまとめて設定してください。',
-          items: short.map((x) => `${x.index + 1}. ${x.name}：応募 ${x.total} 件 / 当選者数 ${x.winners} 名`),
+          items: short.map((x) => `${x.index + 1}. ${x.name}：応募 ${x.total} 件 / 当選者数 ${x.quota} ${x.unit}`),
         }
       : undefined;
   })();
@@ -223,8 +229,11 @@ export default async function PresentsPage({
         >
           <ul className="flex flex-wrap gap-3 text-sm">
             {shownSummary.map((s) => {
-              const winners = cms.items?.[Number(s.item_index)]?.winners ?? null;
-              const imageUrl = cms.items?.[Number(s.item_index)]?.imageUrl ?? null;
+              const cmsItem = cms.items?.[Number(s.item_index)];
+              // 組 (groupCount) が設定されている景品は、当選の分母が人数ではなく組数になる
+              const winners = cmsItem ? winnerQuota(cmsItem) : null;
+              const unit = cmsItem ? winnerUnit(cmsItem) : '名';
+              const imageUrl = cmsItem?.imageUrl ?? null;
               const selected = filter.item === String(s.item_index) && filter.status === 'won';
               const won = Number(s.won ?? 0);
               const full = winners !== null && won >= winners;
@@ -260,7 +269,7 @@ export default async function PresentsPage({
                     <p>{s.item_name}</p>
                     <p className="mt-0.5 text-slate-600">
                       応募 {Number(s.total).toLocaleString()} 件（当選 {won}
-                      {winners !== null ? ` / ${winners} 名` : ' 名・当選者数 不明'}）
+                      {winners !== null ? ` / ${winners} ${unit}` : ' ・当選者数 不明'}）
                     </p>
                   </Link>
                 </li>

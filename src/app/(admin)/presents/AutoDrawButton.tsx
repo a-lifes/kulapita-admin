@@ -220,7 +220,7 @@ export function AutoDrawButton({
                         {item.index + 1}. {item.name}
                       </h3>
                       <p className="mt-0.5 text-xs text-slate-500">
-                        当選者数 {item.winners} 名（すでに当選 {item.alreadyWon} 名）・抽選の対象 {item.candidates} 件
+                        当選者数 {item.winners} {item.unit}（すでに当選 {item.alreadyWon} {item.unit}）・抽選の対象 {item.candidates} 件
                         {item.excluded > 0 && `（条件により ${item.excluded} 件を除外）`}・落選にする {item.losing} 件
                       </p>
                       {item.picked.length > 0 ? (

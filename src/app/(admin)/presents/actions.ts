@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { writeAudit } from '@/lib/audit';
 import { requireAdmin } from '@/lib/auth/guard';
 import { isLockConflictError, query, queryOne, Tx, withTransaction } from '@/lib/db';
-import { getCampaignItems } from '@/lib/microcms';
+import { getCampaignItems, winnerQuota, winnerUnit } from '@/lib/microcms';
 import { PRESENT_STATUSES } from '@/lib/queries/lists';
 import { UUID_RE } from '@/lib/uuid';
 
@@ -46,7 +46,10 @@ export async function setPresentStatusAction(id: string, status: string): Promis
   let affected: number;
   if (status === 'won') {
     const { items, error } = await getCampaignItems(app.campaign_key);
-    const winners = items?.[itemIndex]?.winners;
+    const cmsItem = items?.[itemIndex];
+    // 組 (groupCount) が設定されている景品は、当選の上限が人数ではなく組数になる
+    const winners = cmsItem ? winnerQuota(cmsItem) : null;
+    const unit = cmsItem ? winnerUnit(cmsItem) : '名';
     if (winners === null || winners === undefined) {
       return { ok: false, error: `当選者数がわからないため当選にできません（${error ?? '景品に当選人数が設定されていません'}）` };
     }
@@ -63,7 +66,7 @@ export async function setPresentStatusAction(id: string, status: string): Promis
       throw e;
     }
     if (affected === 0) {
-      return { ok: false, error: `この景品の当選者数（${winners} 名）に達しているため、これ以上当選にできません` };
+      return { ok: false, error: `この景品の当選者数（${winners} ${unit}）に達しているため、これ以上当選にできません` };
     }
   } else {
     ({ affected } = await query('UPDATE present_applications SET status = :status WHERE id = :id', { id, status }));
@@ -121,10 +124,10 @@ export async function setPresentStatusBulkAction(ids: string[], status: string):
   let affected: number;
   if (status === 'won') {
     // 景品ごとにまとめて当選者数を確かめる (microCMS の当選者数はロックの前に取っておく)
-    const groups = new Map<string, { campaign: string; item: number; name: string; adding: number; winners: number }>();
+    const groups = new Map<string, { campaign: string; item: number; name: string; adding: number; winners: number; unit: '組' | '名' }>();
     for (const a of targets) {
       const key = `${a.campaign_key}:${a.item_index}`;
-      const g = groups.get(key) ?? { campaign: a.campaign_key, item: Number(a.item_index), name: a.item_name, adding: 0, winners: 0 };
+      const g = groups.get(key) ?? { campaign: a.campaign_key, item: Number(a.item_index), name: a.item_name, adding: 0, winners: 0, unit: '名' as const };
       g.adding += 1;
       groups.set(key, g);
     }
@@ -132,7 +135,8 @@ export async function setPresentStatusBulkAction(ids: string[], status: string):
     for (const g of groups.values()) {
       if (!cmsCache.has(g.campaign)) cmsCache.set(g.campaign, await getCampaignItems(g.campaign));
       const { items, error } = cmsCache.get(g.campaign)!;
-      const winners = items?.[g.item]?.winners;
+      const cmsItem = items?.[g.item];
+      const winners = cmsItem ? winnerQuota(cmsItem) : null;
       if (winners === null || winners === undefined) {
         return {
           ok: false,
@@ -140,6 +144,7 @@ export async function setPresentStatusBulkAction(ids: string[], status: string):
         };
       }
       g.winners = winners;
+      g.unit = winnerUnit(cmsItem!);
     }
 
     const exclude = new Set(targetIds);
@@ -152,7 +157,7 @@ export async function setPresentStatusBulkAction(ids: string[], status: string):
           const won = await lockAndCountWon(tx, g.campaign, g.item, exclude);
           if (won + g.adding > g.winners) {
             return {
-              error: `「${g.name}」は当選者数 ${g.winners} 名に対して、すでに ${won} 名が当選です。あと ${Math.max(0, g.winners - won)} 名まで当選にできます（選択中 ${g.adding} 名）`,
+              error: `「${g.name}」は当選者数 ${g.winners} ${g.unit}に対して、すでに ${won} ${g.unit}が当選です。あと ${Math.max(0, g.winners - won)} ${g.unit}まで当選にできます（選択中 ${g.adding} 件）`,
             };
           }
         }
