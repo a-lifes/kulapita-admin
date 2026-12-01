@@ -11,6 +11,7 @@ import { canChooseSite, resolveSite, SITES, topPageViews } from '@/lib/ga4';
 import { addDays, addMonths, jstStartAsUtc, monthStartJst, rangePresets, resolveRange, todayJst } from '@/lib/dateRange';
 import { CompareBadge } from './CompareBadge';
 import { getAllCampaigns } from '@/lib/microcms';
+import { AiReportCard } from './AiReportCard';
 
 export const metadata: Metadata = { title: 'ダッシュボード' };
 
@@ -186,6 +187,8 @@ export default async function DashboardPage({
           );
         })}
       </div>
+
+      <AiReportCard site={site} />
 
       <DailyView
         days={daily.days}

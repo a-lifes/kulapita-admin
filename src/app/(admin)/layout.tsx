@@ -22,6 +22,7 @@ const NAV: { title: string; items: (NavItem & { min: Role })[] }[] = [
       { href: '/newsletter', text: 'メルマガ', icon: 'newsletter', min: 'readonly' },
       { href: '/presents', text: 'プレゼント', icon: 'presents', min: 'readonly' },
       { href: '/pageviews', text: '集計・分析', icon: 'barChart', min: 'readonly' },
+      { href: '/ai-reports', text: '日次分析（AI）', icon: 'pie', min: 'readonly' },
     ],
   },
   {

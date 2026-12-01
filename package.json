@@ -15,6 +15,7 @@
     "node": ">=22"
   },
   "dependencies": {
+    "@aws-sdk/client-bedrock-runtime": "^3.1150.0",
     "@aws-sdk/client-rds-data": "^3.1150.0",
     "@aws-sdk/client-secrets-manager": "^3.1150.0",
     "@aws-sdk/client-wafv2": "^3.1150.0",

@@ -37,6 +37,7 @@ const ACTION_LABEL: Record<string, string> = {
   'export.pageviews': 'CSV 出力（ページ別表示回数）',
   'export.newsletter': 'CSV 出力（メルマガ）',
   'export.presents': 'CSV 出力（プレゼント）',
+  'ai_report.generate': '日次分析レポートの作成',
   'present.update_status': 'プレゼント結果の設定',
   'present.bulk_update_status': 'プレゼント結果の一括設定',
   'newsletter.update_status': 'メルマガの状態の設定',
