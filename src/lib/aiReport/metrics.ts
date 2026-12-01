@@ -145,7 +145,8 @@ async function viewsFromGa4(date: string, site: SiteKey) {
       byService,
       titles,
       popupViews: popup?.total.count ?? 0,
-      topPages: pages.slice(0, 10).map((r) => ({ path: r.path, title: r.title, views: r.views })),
+      // クエリ文字列は落とす (万一の個人情報の混入を避ける)
+      topPages: pages.slice(0, 10).map((r) => ({ path: r.path.split('?')[0], title: r.title, views: r.views })),
     };
   } catch (e) {
     console.error('[ai-report] GA4 を取得できませんでした', e instanceof Error ? e.message : e);

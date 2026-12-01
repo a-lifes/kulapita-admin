@@ -87,6 +87,18 @@ function parseBody(text: string): ReportBody {
   };
 }
 
+/**
+ * 送る直前の安全確認。集計値だけを渡す作りだが、万一メールアドレス・電話番号らしき文字が
+ * 混ざっていたら送信を止める (サービス名やページのタイトルは CMS の入力値のため)。
+ */
+const EMAIL_RE = /[\w.+-]+@[\w-]+\.[\w.-]+/;
+const PHONE_RE = /\b0\d{1,4}-?\d{1,4}-?\d{3,4}\b/;
+
+export function assertNoPersonalData(payload: string): void {
+  if (EMAIL_RE.test(payload)) throw new Error('集計値にメールアドレスらしき文字が含まれていたため、送信を中止しました');
+  if (PHONE_RE.test(payload)) throw new Error('集計値に電話番号らしき文字が含まれていたため、送信を中止しました');
+}
+
 let client: BedrockRuntimeClient | null = null;
 
 async function invoke(prompt: string): Promise<{ body: ReportBody; inputTokens: number; outputTokens: number }> {
@@ -132,9 +144,11 @@ async function recentSummaries(date: string, site: SiteKey, days = 7) {
 export async function generateReport(date: string, site: SiteKey, adminId: string | null): Promise<AiReport> {
   const metrics = await collectMetrics(date, site);
   const past = await recentSummaries(date, site);
+  const prompt = userPrompt(metrics, past);
+  assertNoPersonalData(prompt);
   let result: Awaited<ReturnType<typeof invoke>>;
   try {
-    result = await invoke(userPrompt(metrics, past));
+    result = await invoke(prompt);
   } catch (e) {
     const name = (e as { name?: string }).name ?? '';
     if (name === 'AccessDeniedException' || name === 'ValidationException' || name === 'ResourceNotFoundException') {
