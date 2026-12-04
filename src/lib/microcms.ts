@@ -13,6 +13,9 @@ type RawCampaign = {
   month?: string;
   items?: {
     name?: string;
+    applyName?: string;
+    nameDetail?: string;
+    nameTop?: string;
     winners?: number | null;
     groupCount?: number | null;
     image?: { url?: string } | null;
@@ -32,6 +35,30 @@ export type CampaignItem = {
   group: number | null;
 };
 export type CampaignItems = CampaignItem[];
+
+/**
+ * 景品の表示名。
+ * microCMS で「商品名 (name)」の項目が無い・空の場合もあるため、
+ * リッチの賞品名などから作る (サイト側の presentItemLabel と同じ考え方)。
+ */
+function itemLabel(
+  i: { name?: string; applyName?: string; nameDetail?: string; nameTop?: string },
+  index: number,
+): string {
+  const plain = (v: string | undefined) =>
+    v
+      ?.replace(/<[^>]*>/g, ' ')
+      .replace(/&nbsp;/g, ' ')
+      .replace(/&amp;/g, '&')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/\s+/g, ' ')
+      .trim();
+  return (
+    plain(i.name) || plain(i.applyName) || plain(i.nameDetail) || plain(i.nameTop) || `景品${index + 1}`
+  ).slice(0, 255);
+}
 
 /**
  * 当選の定員と単位。
@@ -110,8 +137,8 @@ async function campaigns(): Promise<Map<string, CampaignInfo>> {
       map.set(c.id, {
         label: campaignLabel(c),
         month: c.month ?? '',
-        items: (c.items ?? []).map((i) => ({
-          name: (i.name ?? '').replace(/\s+/g, ' ').trim(),
+        items: (c.items ?? []).map((i, index) => ({
+          name: itemLabel(i, index),
           winners: typeof i.winners === 'number' && i.winners >= 0 ? i.winners : null,
           groupCount: typeof i.groupCount === 'number' && i.groupCount > 0 ? i.groupCount : null,
           imageUrl: typeof i.image?.url === 'string' && i.image.url.startsWith('https://') ? i.image.url : null,
