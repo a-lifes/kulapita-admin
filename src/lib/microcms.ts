@@ -37,9 +37,10 @@ export type CampaignItem = {
 export type CampaignItems = CampaignItem[];
 
 /**
- * 景品の表示名。
- * microCMS で「商品名 (name)」の項目が無い・空の場合もあるため、
- * リッチの賞品名などから作る (サイト側の presentItemLabel と同じ考え方)。
+ * 景品の表示名 (サイト側の presentItemLabel と同じ順)。
+ * 1. applyName … 「応募後メッセージ用の賞品名」。HTML も改行も入らない短い表記で、CMS 側で必ず入力する運用
+ * 2. name      … 旧「商品名」(2026-12 に CMS から削除。古いデータのため残す)
+ * 3. nameDetail / nameTop … リッチの賞品名。HTML を取り除いて使う
  */
 function itemLabel(
   i: { name?: string; applyName?: string; nameDetail?: string; nameTop?: string },
@@ -56,7 +57,7 @@ function itemLabel(
       .replace(/\s+/g, ' ')
       .trim();
   return (
-    plain(i.name) || plain(i.applyName) || plain(i.nameDetail) || plain(i.nameTop) || `景品${index + 1}`
+    plain(i.applyName) || plain(i.name) || plain(i.nameDetail) || plain(i.nameTop) || `景品${index + 1}`
   ).slice(0, 255);
 }
 
