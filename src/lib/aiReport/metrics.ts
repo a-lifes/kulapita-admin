@@ -262,6 +262,21 @@ function buildAlerts(m: Omit<ReportMetrics, 'alerts'>): string[] {
     if (s.pv >= 50 && s.cv === 0) out.push(`「${s.name}」は表示 ${s.pv} 回に対して CV が 0 件`);
     else if (s.pv >= 100 && s.cvr < 1) out.push(`「${s.name}」は表示 ${s.pv} 回に対して CV 率 ${s.cvr}%（1% 未満）`);
   }
+  /*
+   * 「いつもはあるのに 0 件」の検知。
+   * 不具合で受付が止まっていても気づけるように、普段の平均と比べて 0 の日を必ず拾う
+   * (2026-12 にプレゼント応募が止まったとき、気づくのに 1 日かかったため)。
+   */
+  const zeroCheck = (label: string, now: number, avg: number, floor: number) => {
+    if (now === 0 && avg >= floor) {
+      out.push(`${label}が 0 件（直近 4 週の同曜日平均 ${avg} 件）。受付が止まっていないか確認してください`);
+    }
+  };
+  zeroCheck('資料請求', m.totals.applications, m.avg4w.applications, 1);
+  zeroCheck('誘導クリック', m.totals.clicks, m.avg4w.clicks, 3);
+  zeroCheck('プレゼント応募', m.totals.presents, m.avg4w.presents, 1);
+  zeroCheck('ログイン', m.totals.logins, m.avg4w.logins, 3);
+
   if (m.totals.popupViews > 0 && m.totals.newMembers === 0 && m.totals.popupViews >= 10) {
     out.push(`ログイン案内のポップアップが ${m.totals.popupViews} 回表示されたが、新規会員は 0 名`);
   }
